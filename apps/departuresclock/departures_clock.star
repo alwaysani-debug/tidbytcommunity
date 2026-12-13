@@ -135,7 +135,7 @@ def icon_for(hour):
     return MOON
 
 DATE_FORMATS = [
-    ("SAT 12.12.26 (European)", "euro"),
+    ("SAT 12.13.26 (MM.DD.YY)", "euro"),
     ("SAT 12 DEC", "short"),
     ("SATURDAY", "weekday"),
 ]
@@ -197,7 +197,7 @@ def small_tile(ch, flipping):
     )
 
 def dot_cell():
-    """A narrow cell holding an amber full stop, for dates like 12.12.26."""
+    """A narrow cell holding an amber full stop, for dates like 12.13.26."""
     return render.Column(
         children = [
             render.Box(width = 3, height = 5),
@@ -266,7 +266,7 @@ def date_text(now, fmt):
         return day + " " + now.format("02") + " " + now.format("Jan").upper()
     if fmt == "weekday":
         return now.format("Monday").upper()
-    return day + " " + now.format("02.01.06")
+    return day + " " + now.format("01.02.06")  # MM.DD.YY
 
 # ---------------------------------------------------------------------------
 # One frame of the board
