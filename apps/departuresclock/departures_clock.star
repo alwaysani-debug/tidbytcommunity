@@ -8,7 +8,6 @@ Description: A classic European airport departures-board clock. Amber
 Author: Anita Bhatia
 """
 
-load("encoding/base64.star", "base64")
 load("render.star", "render")
 load("schema.star", "schema")
 load("time.star", "time")
@@ -40,12 +39,91 @@ STEP = 2  # frames per flap turn (higher = slower flip)
 TIME_TILES = 4
 
 # ---------------------------------------------------------------------------
-# Time-of-day icons: 13x13, dark glyph in a white rounded square (no emoji)
+# Time-of-day icons: 11x11 pixel grids ("X" = dark pixel), drawn in a
+# 13x13 white rounded square like the plane on a real board (no emoji)
 # ---------------------------------------------------------------------------
-SUN = base64.decode("iVBORw0KGgoAAAANSUhEUgAAAA0AAAANCAYAAABy6+R8AAAAfElEQVR4XmNkgIKvXz/8h7FxAW5uAUaQHBOIwKZBU1UFQy9MHRMyBmSF12/fgWtCFgepZyTGWeiABZv7cdkIA2A/IQN0v2DzG1gTNgl8LgBrQvY0PgBTh+E8dAPQ+SBAVuih2ITLb+ji4GSBK0VgcxooKYE14dKIDmBpDwBboDn2a31wBQAAAABJRU5ErkJggg==")
-SUNRISE = base64.decode("iVBORw0KGgoAAAANSUhEUgAAAA0AAAANCAYAAABy6+R8AAAAdklEQVR4XmNkgIKvXz/8h7FxAW5uAUaQHBOIwKZBU1UFQy9MHSMhDddv38HQDLYJGYBsgCkE0dhsxNCEbjJem9BNRFeMLI/hJ2zOQTcAxXnYNIAAujiGn4gBWIOcEGDBZj0+APIfOFlgi2B8SQnsJ1iaIgRg6gAEzTSHJNXAMQAAAABJRU5ErkJggg==")
-SUNSET = base64.decode("iVBORw0KGgoAAAANSUhEUgAAAA0AAAANCAYAAABy6+R8AAAAeElEQVR4XmNkgIKvXz/8h7FxAW5uAUaQHBOIwKZBU1UFQy9MHRO6BnTF6HyQekZCtly/fQfDRrDz0AFMITYNcD+BALoz0DUgy2M4D1sAoBuA4jxsGrC5AqufCAGsoUcIsGCzHh8A+Q+cLLDFFb6kBPYTLE0RAjB1AHTWNx0sj21xAAAAAElFTkSuQmCC")
-MOON = base64.decode("iVBORw0KGgoAAAANSUhEUgAAAA0AAAANCAYAAABy6+R8AAAAeElEQVR4Xo2SMQ6AIAxFhZXFQ+jA/Q/joIdwYdZ84ifYlpQ3EBL6+IU0LB+l3A/3I1JaA87q0gt535pznJfyIcZZgZehPlDyEnqizLdakijJou8CTEkyXUnyVov2EUAKo/f9JEsEUlYSYaqVpibCo04EijhTHqx7ATVLO+r2K39XAAAAAElFTkSuQmCC")
+ICON_BG = "#F5F5F0"
+ICON_FG = "#1E1A14"
+
+SUN = [
+    ".....X.....",
+    "..X.....X..",
+    "...........",
+    "....XXX....",
+    "...XXXXX...",
+    "X..XXXXX..X",
+    "...XXXXX...",
+    "....XXX....",
+    "...........",
+    "..X.....X..",
+    ".....X.....",
+]
+SUNRISE = [
+    ".....X.....",
+    "....XXX....",
+    "...X.X.X...",
+    ".....X.....",
+    ".X.......X.",
+    "...XXXXX...",
+    "..XXXXXXX..",
+    "..XXXXXXX..",
+    "...........",
+    "XXXXXXXXXXX",
+    "...........",
+]
+SUNSET = [
+    ".....X.....",
+    "...X.X.X...",
+    "....XXX....",
+    ".....X.....",
+    ".X.......X.",
+    "...XXXXX...",
+    "..XXXXXXX..",
+    "..XXXXXXX..",
+    "...........",
+    "XXXXXXXXXXX",
+    "...........",
+]
+MOON = [
+    "...XXX.....",
+    "..XXX....X.",
+    ".XXX.......",
+    ".XX........",
+    ".XX.....X..",
+    ".XX........",
+    ".XXX.......",
+    "..XXXX.....",
+    "...XXXXX...",
+    ".....XX....",
+    "...........",
+]
+
+def icon_pixel(rows, x, y):
+    """Colour of one pixel of the 13x13 icon, or None for transparent."""
+    if (x in (0, 12) and y in (0, 1, 11, 12)) or (y in (0, 12) and x in (0, 1, 11, 12)):
+        return None  # rounded corner
+    if x >= 1 and x <= 11 and y >= 1 and y <= 11 and rows[y - 1][x - 1] == "X":
+        return ICON_FG
+    return ICON_BG
+
+def pixel_icon(rows):
+    """Draw an icon grid as rows of boxes, merging runs of the same colour."""
+    lines = []
+    for y in range(13):
+        segs = []
+        run_color = icon_pixel(rows, 0, y)
+        run_len = 0
+        for x in range(13):
+            c = icon_pixel(rows, x, y)
+            if c == run_color:
+                run_len += 1
+            else:
+                segs.append(render.Box(width = run_len, height = 1, color = run_color) if run_color else render.Box(width = run_len, height = 1))
+                run_color = c
+                run_len = 1
+        segs.append(render.Box(width = run_len, height = 1, color = run_color) if run_color else render.Box(width = run_len, height = 1))
+        lines.append(render.Row(children = segs))
+    return render.Column(children = lines)
 
 def icon_for(hour):
     if hour >= 5 and hour < 8:
@@ -197,7 +275,7 @@ def build_frame(frame, icon, hh, mm, date_str, animate):
     top = render.Row(
         cross_align = "center",
         children = [
-            render.Box(width = 13, height = 20, child = render.Image(src = icon)),
+            render.Box(width = 13, height = 20, child = icon),
             time_row(hh, mm, frame, animate),
         ],
     )
@@ -231,7 +309,7 @@ def main(config):
     hh = hour if len(hour) == 2 else " " + hour
     mm = now.format("04")
 
-    icon = icon_for(now.hour)
+    icon = pixel_icon(icon_for(now.hour))  # drawn once, reused every frame
     date_str = date_text(now, fmt)
 
     frames = [
