@@ -1,0 +1,8 @@
+---
+id: departures-clock
+name: Departures Clock
+summary: Split-flap airport board clock
+desc: A European airport departures-board clock with split-flap tiles that flip into place, showing the time and date in a Swiss black-and-orange style.
+author: Anita Bhatia
+fileName: departures_clock.star
+packageName: departuresclock
