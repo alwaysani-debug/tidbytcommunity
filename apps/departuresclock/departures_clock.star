@@ -1,10 +1,10 @@
 """
 Applet: Departures Clock
 Summary: Split-flap airport board clock
-Description: A European airport departures-board clock in a Swiss/Index style.
-  Black flap tiles, white characters and an orange accent. Each time the app
-  comes on screen, the tiles flip through their characters and settle on the
-  current time and date, one after another, the way a Solari board does.
+Description: A classic European airport departures-board clock. Amber
+  characters on dark flap tiles in a brown frame, a 12-hour time beside a
+  time-of-day icon, and the day and date below. Every tile flips through its
+  characters and settles in turn, like a Solari board.
 Author: Anita Bhatia
 """
 
@@ -14,37 +14,52 @@ load("schema.star", "schema")
 load("time.star", "time")
 
 # ---------------------------------------------------------------------------
-# Palette (Swiss / Index): black, near-white, one orange accent
+# Palette: classic airport board (brown frame, dark flaps, amber letters)
 # ---------------------------------------------------------------------------
-BG = "#000000"
-TILE = "#171717"
-TILE_FLIP = "#232323"
-SPLIT = "#000000"
-FG = "#F2F2F2"
-FG_FLIP = "#9A9A9A"
-ACCENT = "#FF5A1F"
+BG = "#4E3F2A"  # brown frame
+TILE = "#1E1A14"  # dark flap
+TILE_FLIP = "#2C261C"  # flap mid-turn
+SPLIT = "#0E0C09"  # hinge line
+FG = "#F0CC3C"  # amber character
+FG_FLIP = "#8C7628"  # character mid-turn
 
 DEFAULT_TZ = "America/Los_Angeles"
 
 DIGITS = "0123456789"
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
-# Timing: 100 ms per frame, about 15 s of screen time in all.
-FRAME_MS = 100
-TOTAL_FRAMES = 150
-FLIP_START = 4  # frames before the first tile settles
-STAGGER = 2  # frames between neighbouring tiles settling
+# ---------------------------------------------------------------------------
+# Timing: 70 ms frames, about 15 s on screen.
+# Each flap turns every STEP frames (140 ms), and tiles start in turn.
+# ---------------------------------------------------------------------------
+FRAME_MS = 70
+TOTAL_FRAMES = 215
+FLIP_START = 5  # frames before the first tile settles
+STAGGER = 3  # frames between neighbouring tiles settling
+STEP = 2  # frames per flap turn (higher = slower flip)
+TIME_TILES = 4
 
-# 9x7 orange plane icon (pixel art, no emoji)
-PLANE = base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAkAAAAHCAYAAADam2dgAAAAOElEQVR4XmNgQAP/o+T/o4sxoQuAALpCJmw60RUy4lKEDFhAHMZlDxlhgsiakMVRAEgRQdOxKQAAKQgZS9wMGScAAAAASUVORK5CYII=")
+# ---------------------------------------------------------------------------
+# Time-of-day icons: 13x13, dark glyph in a white rounded square (no emoji)
+# ---------------------------------------------------------------------------
+SUN = base64.decode("iVBORw0KGgoAAAANSUhEUgAAAA0AAAANCAYAAABy6+R8AAAAfElEQVR4XmNkgIKvXz/8h7FxAW5uAUaQHBOIwKZBU1UFQy9MHRMyBmSF12/fgWtCFgepZyTGWeiABZv7cdkIA2A/IQN0v2DzG1gTNgl8LgBrQvY0PgBTh+E8dAPQ+SBAVuih2ITLb+ji4GSBK0VgcxooKYE14dKIDmBpDwBboDn2a31wBQAAAABJRU5ErkJggg==")
+SUNRISE = base64.decode("iVBORw0KGgoAAAANSUhEUgAAAA0AAAANCAYAAABy6+R8AAAAdklEQVR4XmNkgIKvXz/8h7FxAW5uAUaQHBOIwKZBU1UFQy9MHSMhDddv38HQDLYJGYBsgCkE0dhsxNCEbjJem9BNRFeMLI/hJ2zOQTcAxXnYNIAAujiGn4gBWIOcEGDBZj0+APIfOFlgi2B8SQnsJ1iaIgRg6gAEzTSHJNXAMQAAAABJRU5ErkJggg==")
+SUNSET = base64.decode("iVBORw0KGgoAAAANSUhEUgAAAA0AAAANCAYAAABy6+R8AAAAeElEQVR4XmNkgIKvXz/8h7FxAW5uAUaQHBOIwKZBU1UFQy9MHRO6BnTF6HyQekZCtly/fQfDRrDz0AFMITYNcD+BALoz0DUgy2M4D1sAoBuA4jxsGrC5AqufCAGsoUcIsGCzHh8A+Q+cLLDFFb6kBPYTLE0RAjB1AHTWNx0sj21xAAAAAElFTkSuQmCC")
+MOON = base64.decode("iVBORw0KGgoAAAANSUhEUgAAAA0AAAANCAYAAABy6+R8AAAAeElEQVR4Xo2SMQ6AIAxFhZXFQ+jA/Q/joIdwYdZ84ifYlpQ3EBL6+IU0LB+l3A/3I1JaA87q0gt535pznJfyIcZZgZehPlDyEnqizLdakijJou8CTEkyXUnyVov2EUAKo/f9JEsEUlYSYaqVpibCo04EijhTHqx7ATVLO+r2K39XAAAAAElFTkSuQmCC")
 
-LABELS = [
-    ("Departures (English)", "DEPARTURES"),
-    ("Abflug (German)", "ABFLUG"),
-    ("Departs (French)", "DEPARTS"),
-    ("Partenze (Italian)", "PARTENZE"),
-    ("Vertrek (Dutch)", "VERTREK"),
-    ("Salidas (Spanish)", "SALIDAS"),
+def icon_for(hour):
+    if hour >= 5 and hour < 8:
+        return SUNRISE
+    if hour >= 8 and hour < 17:
+        return SUN
+    if hour >= 17 and hour < 20:
+        return SUNSET
+    return MOON
+
+DATE_FORMATS = [
+    ("SAT 12.12.26 (European)", "euro"),
+    ("SAT 12 DEC", "short"),
+    ("SATURDAY", "weekday"),
 ]
 
 # ---------------------------------------------------------------------------
@@ -58,8 +73,9 @@ def charset_for(c):
 def flap_char(target, frame, settle):
     """Character a tile shows on a given frame.
 
-    Like a real Solari flap, a tile steps forward one character per frame
-    and lands exactly on its target at frame `settle`.
+    Like a real Solari flap, a tile steps forward one character every STEP
+    frames and lands exactly on its target at frame `settle`. A blank target
+    stays blank, like an empty flap.
     """
     if frame >= settle:
         return target
@@ -67,104 +83,123 @@ def flap_char(target, frame, settle):
     if target not in cs:
         return target
     n = len(cs)
-    idx = cs.index(target)
-    return cs[(idx - (settle - frame) + n * 100) % n]
+    steps = (settle - frame + STEP - 1) // STEP
+    return cs[(cs.index(target) - steps + n * 100) % n]
 
 # ---------------------------------------------------------------------------
 # Tiles
 # ---------------------------------------------------------------------------
+def gap(w):
+    return render.Box(width = w, height = 1)
+
 def big_tile(ch, flipping):
-    """8x14 flap for the time digits, with the hinge line across the middle."""
+    """11x20 flap for the time digits, with the hinge line across the middle."""
     return render.Stack(
         children = [
             render.Box(
-                width = 8,
-                height = 14,
+                width = 11,
+                height = 20,
                 color = TILE_FLIP if flipping else TILE,
-                child = render.Text(ch, font = "6x13", color = FG_FLIP if flipping else FG),
+                child = render.Text(ch, font = "10x20", color = FG_FLIP if flipping else FG),
             ),
             render.Padding(
-                pad = (0, 7, 0, 0),
-                child = render.Box(width = 8, height = 1, color = SPLIT),
+                pad = (0, 10, 0, 0),
+                child = render.Box(width = 11, height = 1, color = SPLIT),
             ),
         ],
     )
 
-def small_tile(ch, flipping, color):
-    """5x7 flap for the date letters."""
+def small_tile(ch, flipping):
+    """5x7 flap for the date row."""
     return render.Box(
         width = 5,
         height = 7,
         color = TILE_FLIP if flipping else TILE,
-        child = render.Text(ch, font = "tom-thumb", color = FG_FLIP if flipping else color),
+        child = render.Text(ch, font = "tom-thumb", color = FG_FLIP if flipping else FG),
     )
 
-def gap(w):
-    return render.Box(width = w, height = 1)
+def dot_cell():
+    """A narrow cell holding an amber full stop, for dates like 12.12.26."""
+    return render.Column(
+        children = [
+            render.Box(width = 3, height = 5),
+            render.Row(children = [gap(1), render.Box(width = 1, height = 1, color = FG), gap(1)]),
+            render.Box(width = 3, height = 1),
+        ],
+    )
 
 def colon(on):
-    dot = ACCENT if on else TILE
+    dot = FG if on else BG
     return render.Box(
         width = 5,
-        height = 14,
+        height = 20,
         child = render.Column(
             cross_align = "center",
             children = [
                 render.Box(width = 2, height = 2, color = dot),
-                render.Box(width = 2, height = 3),
+                render.Box(width = 2, height = 5),
                 render.Box(width = 2, height = 2, color = dot),
             ],
         ),
     )
 
 # ---------------------------------------------------------------------------
-# One frame of the board
+# Rows
 # ---------------------------------------------------------------------------
-def build_frame(frame, label, hh, mm, day, dd, mon, animate):
-    def tile_state(target, order):
-        settle = FLIP_START + order * STAGGER if animate else 0
-        return flap_char(target, frame, settle), frame < settle
-
-    # Time: tiles 0-3
+def time_row(hh, mm, frame, animate):
     t = []
     for i, c in enumerate((hh + mm).elems()):
-        ch, flipping = tile_state(c, i)
-        t.append(big_tile(ch, flipping))
+        settle = FLIP_START + i * STAGGER if animate else 0
+        t.append(big_tile(flap_char(c, frame, settle), frame < settle))
 
-    # Colon blinks once the board has settled (on 0.5 s, off 0.5 s)
-    settled = frame >= FLIP_START + 11 * STAGGER or not animate
-    colon_on = (not settled) or ((frame // 5) % 2 == 0)
+    settled = (not animate) or frame >= FLIP_START + TIME_TILES * STAGGER
+    colon_on = (not settled) or ((frame // 7) % 2 == 0)  # ~0.5 s on, 0.5 s off
 
-    time_row = render.Row(
+    return render.Row(
         children = [t[0], gap(1), t[1], colon(colon_on), t[2], gap(1), t[3]],
     )
 
-    # Date: tiles 4-11 (day, date in orange, month)
-    def date_group(text, start, color):
-        kids = []
-        for i, c in enumerate(text.elems()):
-            ch, flipping = tile_state(c, start + i)
-            if i > 0:
-                kids.append(gap(1))
-            kids.append(small_tile(ch, flipping, color))
-        return kids
+def date_row(text, frame, animate):
+    """Bottom row of 5x7 flaps. Spaces become gaps, full stops become dots.
+    The date starts flipping after the time tiles."""
+    kids = []
+    order = TIME_TILES
+    prev_tile = False
+    for c in text.elems():
+        if c == " ":
+            kids.append(gap(3))
+            prev_tile = False
+            continue
+        if c == ".":
+            kids.append(dot_cell())
+            prev_tile = False
+            continue
+        if prev_tile:
+            kids.append(gap(1))
+        settle = FLIP_START + order * STAGGER if animate else 0
+        kids.append(small_tile(flap_char(c, frame, settle), frame < settle))
+        order += 1
+        prev_tile = True
+    return render.Row(children = kids)
 
-    date_row = render.Row(
-        children = date_group(day, 4, FG) + [gap(3)] +
-                   date_group(dd, 7, ACCENT) + [gap(3)] +
-                   date_group(mon, 9, FG),
-    )
+def date_text(now, fmt):
+    day = now.format("Mon").upper()
+    if fmt == "short":
+        return day + " " + now.format("02") + " " + now.format("Jan").upper()
+    if fmt == "weekday":
+        return now.format("Monday").upper()
+    return day + " " + now.format("02.01.06")
 
-    header = render.Padding(
-        pad = (1, 0, 0, 0),
-        child = render.Row(
-            cross_align = "center",
-            children = [
-                render.Image(src = PLANE),
-                gap(3),
-                render.Text(label, font = "tom-thumb", color = FG),
-            ],
-        ),
+# ---------------------------------------------------------------------------
+# One frame of the board
+# ---------------------------------------------------------------------------
+def build_frame(frame, icon, hh, mm, date_str, animate):
+    top = render.Row(
+        cross_align = "center",
+        children = [
+            render.Box(width = 13, height = 20, child = render.Image(src = icon)),
+            time_row(hh, mm, frame, animate),
+        ],
     )
 
     return render.Box(
@@ -173,11 +208,10 @@ def build_frame(frame, label, hh, mm, day, dd, mon, animate):
         color = BG,
         child = render.Column(
             children = [
-                header,
                 render.Box(width = 64, height = 1),
-                render.Box(width = 64, height = 14, child = time_row),
-                render.Box(width = 64, height = 2),
-                render.Box(width = 64, height = 7, child = date_row),
+                render.Box(width = 64, height = 20, child = top),
+                render.Box(width = 64, height = 3),
+                render.Box(width = 64, height = 7, child = date_row(date_str, frame, animate)),
             ],
         ),
     )
@@ -189,18 +223,19 @@ def main(config):
     tz = config.get("$tz", DEFAULT_TZ)
     now = time.now().in_location(tz)
 
-    hour24 = config.bool("hour24", True)
     animate = config.bool("flip", True)
-    label = config.get("label", "DEPARTURES")
+    fmt = config.get("date_format", "euro")
 
-    hh = now.format("15" if hour24 else "03")
+    # 12-hour time. A single-digit hour gets an empty flap in front (" 9:05").
+    hour = now.format("3")
+    hh = hour if len(hour) == 2 else " " + hour
     mm = now.format("04")
-    day = now.format("Mon").upper()
-    dd = now.format("02")
-    mon = now.format("Jan").upper()
+
+    icon = icon_for(now.hour)
+    date_str = date_text(now, fmt)
 
     frames = [
-        build_frame(f, label, hh, mm, day, dd, mon, animate)
+        build_frame(f, icon, hh, mm, date_str, animate)
         for f in range(TOTAL_FRAMES)
     ]
 
@@ -215,19 +250,12 @@ def get_schema():
         version = "1",
         fields = [
             schema.Dropdown(
-                id = "label",
-                name = "Board label",
-                desc = "Header text, in the language of your favourite airport.",
-                icon = "planeDeparture",
-                default = "DEPARTURES",
-                options = [schema.Option(display = d, value = v) for d, v in LABELS],
-            ),
-            schema.Toggle(
-                id = "hour24",
-                name = "24-hour time",
-                desc = "Use 24-hour time, as European boards do.",
-                icon = "clock",
-                default = True,
+                id = "date_format",
+                name = "Date style",
+                desc = "How the date reads on the bottom row.",
+                icon = "calendar",
+                default = "euro",
+                options = [schema.Option(display = d, value = v) for d, v in DATE_FORMATS],
             ),
             schema.Toggle(
                 id = "flip",
